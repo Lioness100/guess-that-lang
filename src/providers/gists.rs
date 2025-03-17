@@ -56,8 +56,7 @@ pub struct GistProvider {
 }
 
 impl GistProvider {
-    /// Get a vec of random valid gists on Github. This is used with the assumption
-    /// that at least one valid gist will be found.
+    /// Get a vec of random valid gists on Github.
     pub fn get_gists(&self) -> Result<Vec<GistData>> {
         let mut gists: Vec<_> = self
             .agent
@@ -113,7 +112,7 @@ impl GithubProvider for GistProvider {
             self.cache = self.get_gists()?;
         };
 
-        let gist = self.cache.pop().unwrap();
+        let gist = self.cache.pop().ok_or("No supported gists found")?;
 
         Ok(CodeData {
             code: self
