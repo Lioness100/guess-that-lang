@@ -39,8 +39,7 @@ pub struct RepositoryProvider<'a> {
 }
 
 impl RepositoryProvider<'_> {
-    /// Get a vec of random valid gists on Github. This is used with the assumption
-    /// that at least one valid gist will be found.
+    /// Get a vec of random repositories for the given language.
     pub fn get_repos(&self, language: &str) -> Result<Vec<String>> {
         let mut repos: Vec<_> = self
             .agent
@@ -70,7 +69,7 @@ impl RepositoryProvider<'_> {
             .into_json::<Page<RepositoryFilePreview>>()?
             .items;
 
-        let preview = files.choose(&mut thread_rng()).ok_or("")?;
+        let preview = files.choose(&mut thread_rng()).ok_or("No matching files found")?;
 
         Ok(self
             .agent
@@ -102,7 +101,7 @@ impl GithubProvider for RepositoryProvider<'_> {
         }
 
         let cache = self.cache.entry(language).or_default();
-        let repo = (*cache).pop().unwrap();
+        let repo = cache.pop().ok_or("No repositories found")?;
         let file = self.get_file(language, &repo)?;
 
         Ok(CodeData {
