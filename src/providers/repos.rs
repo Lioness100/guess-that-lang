@@ -44,7 +44,7 @@ impl RepositoryProvider<'_> {
         let mut repos: Vec<_> = self
             .agent
             .get(&format!("{GITHUB_BASE_URL}/search/repositories"))
-            .query("page", &thread_rng().gen_range(0..35).to_string())
+            .query("page", &thread_rng().gen_range(1..35).to_string())
             .query("q", &format!("language:{language} stars:>20 sort:updated"))
             .with_authentication(self.token.as_ref())
             .call()?

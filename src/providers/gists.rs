@@ -61,7 +61,7 @@ impl GistProvider {
         let mut gists: Vec<_> = self
             .agent
             .get(&format!("{GITHUB_BASE_URL}/gists/public"))
-            .query("page", &thread_rng().gen_range(0..=100).to_string())
+            .query("page", &thread_rng().gen_range(1..=100).to_string())
             .with_authentication(self.token.as_ref())
             .call()?
             .into_json::<Vec<Gist>>()?
