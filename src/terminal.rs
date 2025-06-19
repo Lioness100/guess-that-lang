@@ -153,7 +153,7 @@ impl Terminal {
                 "guess-that-lang",
                 Config {
                     theme: Some(theme.clone()),
-                    ..CONFIG.clone()
+                    ..confy::load("guess-that-lang")?
                 },
             )?;
 

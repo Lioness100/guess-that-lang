@@ -86,12 +86,10 @@ impl Drop for Game {
                 );
             }
 
-            let new_config = Config {
-                high_score: self.points,
-                ..CONFIG.clone()
-            };
-
-            let _config = confy::store("guess-that-lang", new_config);
+            if let Ok(mut config) = confy::load::<Config>("guess-that-lang") {
+                config.high_score = self.points;
+                let _config = confy::store("guess-that-lang", config);
+            }
         }
     }
 }
