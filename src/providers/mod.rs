@@ -66,8 +66,11 @@ pub trait GithubProvider: Send {
         }
 
         if !CONFIG.token.is_empty() {
-            let result = Self::validate_token(agent, &CONFIG.token);
-            if result.is_err() {
+            if let Err(err) = Self::validate_token(agent, &CONFIG.token) {
+                if !matches!(err, ureq::Error::Status(401, _)) {
+                    return Err(err.into());
+                }
+
                 confy::store(
                     "guess-that-lang",
                     Config {
@@ -99,7 +102,10 @@ pub trait GithubProvider: Send {
 
     /// Queries the Github ratelimit API using the provided token to make sure it's
     /// valid. The ratelimit data itself isn't used.
-    fn validate_token<S: AsRef<str>>(agent: &Agent, token: S) -> Result<Response>
+    fn validate_token<S: AsRef<str>>(
+        agent: &Agent,
+        token: S,
+    ) -> std::result::Result<Response, ureq::Error>
     where
         Self: Sized,
     {
@@ -107,7 +113,6 @@ pub trait GithubProvider: Send {
             .get(&format!("{GITHUB_BASE_URL}/rate_limit"))
             .with_authentication(Some(token))
             .call()
-            .map_err(Into::into)
     }
 }
 
