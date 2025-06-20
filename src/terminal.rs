@@ -77,6 +77,7 @@ impl Terminal {
         let syntaxes: SyntaxSet =
             dumps::from_uncompressed_data(include_bytes!("../assets/dumps/syntaxes.dump"))?;
 
+        let theme = Self::get_theme()?;
         let mut stdout = stdout();
 
         if !cfg!(test) {
@@ -87,7 +88,7 @@ impl Terminal {
         Ok(Self {
             syntaxes,
             stdout,
-            theme: themes.themes[Self::get_theme()?].clone(),
+            theme: themes.themes[theme].clone(),
             is_truecolor: Self::is_truecolor(),
         })
     }
