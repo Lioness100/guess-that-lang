@@ -99,17 +99,17 @@ impl Terminal {
         let mut colorized = Vec::with_capacity(ranges.len());
 
         for (style, component) in ranges {
-            let color = Self::to_ansi_color(style.foreground, self.is_truecolor);
+            let color = style.foreground;
 
             // This color represents comments. If the line includes a comment,
             // it should be excluded from the output so the user can look at
             // actual code. The second color is for bash specifically because it
             // for some reason has a different comment color.
-            if matches!(color, Color::RGB(117, 113, 94) | Color::RGB(124, 120, 101)) {
+            if matches!((color.r, color.g, color.b), (117, 113, 94) | (124, 120, 101)) {
                 return None;
             };
 
-            colorized.push(color.paint(component));
+            colorized.push(Self::to_ansi_color(color, self.is_truecolor).paint(component));
         }
 
         Some(ANSIStrings(&colorized).to_string())
