@@ -335,7 +335,6 @@ impl Terminal {
             }
 
             let millis = if is_first_line { ARGS.wait } else { 1500 };
-            is_first_line = false;
 
             // The receiver will be notified when the user has selected an
             // option, at which point the code should not be updated further.
@@ -350,7 +349,7 @@ impl Terminal {
             queue!(stdout, SavePosition, MoveTo(9, idx as u16 + 5), Print(line))?;
 
             // `available_points` should not be decreased on the first line.
-            if idx != 0 {
+            if !is_first_line {
                 let mut available_points = available_points.lock().map_err(|_| "could not lock")?;
                 *available_points -= 10.0;
 
@@ -371,6 +370,7 @@ impl Terminal {
                 )?;
             }
 
+            is_first_line = false;
             execute!(stdout, RestorePosition)?;
         }
 
