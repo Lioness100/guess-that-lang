@@ -190,8 +190,9 @@ impl Terminal {
 
         let mut lines: Vec<_> = LinesWithEndings::from(code)
             .filter_map(move |line| {
-                let trimmed = if line.len() + 9 > *width {
-                    format!("{}...", &line[..*width - 12])
+                let trimmed = if line.chars().count() + 9 > *width {
+                    let start: String = line.chars().take(width.saturating_sub(12)).collect();
+                    format!("{start}...")
                 } else {
                     line.to_owned()
                 };
@@ -523,6 +524,12 @@ mod tests {
             parsed[0].0,
             "_".repeat(WIDTH - 3 - "   1   | ".len()) + "..."
         );
+    }
+
+    #[test]
+    fn cut_off_unicode_code() {
+        let code = "€".repeat(WIDTH + 1);
+        assert_eq!(parse_code(&code).unwrap()[0].0, "€".repeat(WIDTH - 12) + "...");
     }
 
     #[test]
