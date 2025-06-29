@@ -484,9 +484,12 @@ impl Terminal {
 
     /// Get terminal width.
     pub fn width() -> Result<usize> {
-        terminal::size()
-            .map(|(width, _)| width as usize)
-            .map_err(Into::into)
+        let (width, _) = terminal::size()?;
+        if width < 12 {
+            return Err("Terminal is too narrow".into());
+        }
+
+        Ok(width as usize)
     }
 }
 
