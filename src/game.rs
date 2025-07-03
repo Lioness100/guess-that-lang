@@ -15,7 +15,11 @@ use crossterm::{
     style::Stylize,
     terminal::{disable_raw_mode, Clear, ClearType, LeaveAlternateScreen},
 };
-use rand::{seq::SliceRandom, thread_rng};
+use rand::{seq::SliceRandom, thread_rng, Rng};
+
+#[cfg(test)]
+mod tests;
+mod weights;
 
 use crate::{
     providers::{gists::GistProvider, repos::RepositoryProvider, GithubProvider},
@@ -55,6 +59,8 @@ pub const LANGUAGES: [&str; 25] = [
     "Swift",
     "TypeScript",
 ];
+
+const FULL_DIFFICULTY: u32 = 1_000;
 
 /// The all-encompassing game struct.
 pub struct Game {
@@ -115,23 +121,51 @@ impl Game {
         })
     }
 
-    /// Get the language options for a round. This will choose 3 random unique
-    /// languages, push them to a vec along with the correct language, and
-    /// shuffle the vec.
+    /// Pick similar languages more often as the score goes up.
     #[must_use]
-    pub fn get_options(correct_language: &str) -> Vec<&str> {
-        let mut options = Vec::<&str>::with_capacity(4);
-        options.push(correct_language);
+    pub fn get_options(correct_language: &str, points: u32, random: bool) -> Vec<&str> {
+        let weights = weights::WEIGHTS
+            .iter()
+            .find(|(language, _)| *language == correct_language)
+            .map_or(&[0; LANGUAGES.len()], |(_, weights)| weights);
 
-        let mut thread_rng = thread_rng();
+        let score = if random {
+            0
+        } else {
+            points.min(FULL_DIFFICULTY)
+        };
+
+        Self::sample_options(correct_language, score, weights, &mut thread_rng())
+    }
+
+    fn sample_options<'a>(
+        correct: &'a str,
+        score: u32,
+        weights: &[u16; LANGUAGES.len()],
+        rng: &mut impl Rng,
+    ) -> Vec<&'a str> {
+        let mut options = vec![correct];
+        let mut remaining: Vec<_> = (0..LANGUAGES.len())
+            .filter(|&i| LANGUAGES[i] != correct)
+            .collect();
+
         while options.len() < 4 {
-            let random_language = LANGUAGES.choose(&mut thread_rng).unwrap();
-            if !options.contains(random_language) {
-                options.push(random_language);
-            }
+            let choice = if rng.gen_ratio(score, FULL_DIFFICULTY) {
+                remaining
+                    .choose_weighted(rng, |&i| u32::from(weights[i]))
+                    .ok()
+            } else {
+                None
+            };
+
+            // Fall back to a random language if all remaining weights are zero.
+            let &index = choice.unwrap_or_else(|| remaining.choose(rng).unwrap());
+
+            options.push(LANGUAGES[index]);
+            remaining.retain(|&i| i != index);
         }
 
-        options.shuffle(&mut thread_rng);
+        options.shuffle(rng);
         options
     }
 
@@ -147,7 +181,7 @@ impl Game {
             None => return self.start_new_round(preloader),
         };
 
-        let options = Self::get_options(&data.language);
+        let options = Self::get_options(&data.language, self.points, ARGS.random);
 
         if let Some(preloader) = preloader {
             let _ = preloader.recv();

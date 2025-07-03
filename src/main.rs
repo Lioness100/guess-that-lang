@@ -40,6 +40,10 @@ pub struct Args {
     #[argh(short = 's', switch)]
     shuffle: bool,
 
+    /// choose wrong answers uniformly at every score
+    #[argh(switch)]
+    random: bool,
+
     /// whether to use dark or light theme (dark/light)
     #[argh(option)]
     theme: Option<String>,

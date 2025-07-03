@@ -73,26 +73,6 @@ impl GistProvider {
 
         Ok(gists)
     }
-
-    /// Get the language options for a round. This will choose 3 random unique
-    /// languages, push them to a vec along with the correct language, and
-    /// shuffle the vec.
-    #[must_use]
-    pub fn get_options(correct_language: String) -> Vec<String> {
-        let mut options = Vec::<String>::with_capacity(4);
-        options.push(correct_language);
-
-        let mut thread_rng = thread_rng();
-        while options.len() < 4 {
-            let random_language = (*LANGUAGES.choose(&mut thread_rng).unwrap()).to_string();
-            if !options.contains(&random_language) {
-                options.push(random_language);
-            }
-        }
-
-        options.shuffle(&mut thread_rng);
-        options
-    }
 }
 
 impl GithubProvider for GistProvider {
