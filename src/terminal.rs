@@ -190,7 +190,9 @@ impl Terminal {
 
         let mut lines: Vec<_> = LinesWithEndings::from(code)
             .filter_map(move |line| {
-                let trimmed = if line.chars().count() + 9 > *width {
+                let trimmed = if line.trim().is_empty() {
+                    String::from("\n")
+                } else if line.chars().count() + 9 > *width {
                     let start: String = line.chars().take(width.saturating_sub(12)).collect();
                     format!("{start}...")
                 } else {
@@ -578,8 +580,8 @@ mod tests {
     fn remove_consecutive_duplicate_newlines() {
         let code = indoc! {"
             Line 1
-
-
+            \r
+            \t
             Line 2
 
 
