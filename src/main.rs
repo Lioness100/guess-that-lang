@@ -58,7 +58,11 @@ pub struct Config {
 }
 
 lazy_static! {
-    pub static ref ARGS: Args = argh::from_env();
+    pub static ref ARGS: Args = if cfg!(test) {
+        Args::from_args(&["guess-that-lang"], &[]).unwrap()
+    } else {
+        argh::from_env()
+    };
     pub static ref CONFIG: Config = confy::load("guess-that-lang").unwrap();
 }
 
