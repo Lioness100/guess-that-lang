@@ -30,7 +30,7 @@ use crate::{
 /// The prompt to be shown before the options in [`Terminal::print_round_info`].
 pub const PROMPT: &str = "Which programming language is this? (Type the corresponding number)";
 
-/// All valid languages (top 24 from the Stack Overflow 2022 Developer survey,
+/// All valid languages (based on the Stack Overflow 2022 Developer survey,
 /// but substituting VBA for Dockerfile).
 pub const LANGUAGES: [&str; 25] = [
     "Assembly",
