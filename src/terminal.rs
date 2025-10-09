@@ -174,7 +174,7 @@ impl Terminal {
     }
 
     /// Parses the code in a number of ways:
-    /// - Cuts the code off after in exceeds the terminal width, replacing the
+    /// - Cuts the code off after it exceeds the terminal width, replacing the
     ///   last three characters with "..."
     /// - Cuts out all comments
     /// - Cuts the code off after 10 non-empty lines
