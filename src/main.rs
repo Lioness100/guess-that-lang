@@ -68,7 +68,7 @@ lazy_static! {
 
 pub fn main() -> Result<()> {
     let mut game = Game::new()?;
-    let mut result = game.start_new_round(None)?;
+    let mut result = game.start_new_round()?;
 
     while let ControlFlow::Continue(_) = result {
         result = game.start_next_round()?;

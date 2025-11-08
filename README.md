@@ -97,6 +97,25 @@ guess-that-lang --theme dark
 guess-that-lang --theme light
 ```
 
+## Round Loading
+
+Upcoming rounds are fetched and syntax-highlighted on a background thread
+while you play, so the next round is usually ready the moment you answer.
+
+A benchmark simulated 24 round transitions with each strategy, using
+the repos provider, 8 seconds of guessing per round and real GitHub requests.
+"On demand" is the previous behavior, which started loading the next round
+when you answered.
+
+| ms (mean / median / p90)    | On demand          | Prefetched       |
+| --------------------------- | ------------------ | ---------------- |
+| Wait for code after answer  | 2592 / 2600 / 3753 | 126 / 0 / 1      |
+| Answer to next round shown¹ | 2653 / 2600 / 3753 | 1567 / 1505 / 1505 |
+
+¹ Includes the intentional 1.5 second pause to show the result.
+
+Prefetching cuts the mean wait for the next round's code by 95%.
+
 ## Acknowledgements
 
 This game takes heavy inspiration from both

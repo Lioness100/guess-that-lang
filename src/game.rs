@@ -3,7 +3,7 @@ use std::{
     ops::ControlFlow,
     sync::{
         mpsc::{self, Receiver},
-        Mutex,
+        Arc, Mutex,
     },
     thread,
     time::Duration,
@@ -62,11 +62,48 @@ pub const LANGUAGES: [&str; 25] = [
 
 const FULL_DIFFICULTY: u32 = 1_000;
 
+/// How many rounds to keep ready. Kept small because GitHub's code search is
+/// limited to 10 requests per minute.
+const PREFETCH_DEPTH: usize = 2;
+
+/// A round's code, highlighted for a given terminal width.
+pub struct Round {
+    pub language: String,
+    pub code: String,
+    pub lines: Vec<(String, String)>,
+    pub width: usize,
+}
+
+impl Round {
+    /// Returns [`None`] if the code has nothing left to show.
+    pub fn new(terminal: &Terminal, language: String, code: String, width: usize) -> Option<Self> {
+        let lines = terminal.parse_code(&code, terminal.get_highlighter(&language), &width)?;
+
+        Some(Self {
+            language,
+            code,
+            lines,
+            width,
+        })
+    }
+
+    fn load(provider: &mut dyn GithubProvider, terminal: &Terminal) -> Result<Self> {
+        let width = Terminal::width()?;
+
+        loop {
+            let data = provider.get_code()?;
+            if let Some(round) = Self::new(terminal, data.language, data.code, width) {
+                return Ok(round);
+            }
+        }
+    }
+}
+
 /// The all-encompassing game struct.
 pub struct Game {
     pub points: u32,
-    pub terminal: Terminal,
-    pub provider: Box<dyn GithubProvider>,
+    pub terminal: Arc<Terminal>,
+    pub rounds: Receiver<Result<Round>>,
 }
 
 /// Cleanup terminal after the Game is over (this will also account for
@@ -74,7 +111,7 @@ pub struct Game {
 impl Drop for Game {
     fn drop(&mut self) {
         let _raw = disable_raw_mode();
-        let _leave = execute!(self.terminal.stdout, Show, LeaveAlternateScreen);
+        let _leave = execute!(self.terminal.stdout.lock(), Show, LeaveAlternateScreen);
 
         println!(
             "\nYou scored {} points!",
@@ -103,7 +140,7 @@ impl Drop for Game {
 impl Game {
     /// Create new game.
     pub fn new() -> Result<Self> {
-        let provider: Box<dyn GithubProvider> = match ARGS
+        let mut provider: Box<dyn GithubProvider> = match ARGS
             .provider
             .as_ref()
             .unwrap_or(&String::from("repos"))
@@ -114,10 +151,30 @@ impl Game {
             _ => return Err("Invalid github provider (repos/gists)".into()),
         };
 
+        let terminal = Arc::new(Terminal::new()?);
+
+        // Fetch and highlight upcoming rounds on a background thread, so the
+        // next round is usually ready by the time the player answers. The
+        // worker holds one round while the channel buffers the rest.
+        let (sender, rounds) = mpsc::sync_channel(PREFETCH_DEPTH - 1);
+        let worker_terminal = Arc::clone(&terminal);
+
+        thread::spawn(move || loop {
+            // Retry, since GitHub searches sometimes come back empty.
+            let mut load = || Round::load(&mut *provider, &worker_terminal);
+            let round = load().or_else(|_| load()).or_else(|_| load());
+            let failed = round.is_err();
+
+            // Stop once the game is over or the provider keeps failing.
+            if sender.send(round).is_err() || failed {
+                break;
+            }
+        });
+
         Ok(Self {
             points: 0,
-            terminal: Terminal::new()?,
-            provider,
+            terminal,
+            rounds,
         })
     }
 
@@ -170,25 +227,31 @@ impl Game {
     }
 
     /// Start a new round, which is called in the main function with a for loop.
-    pub fn start_new_round(&mut self, preloader: Option<Receiver<()>>) -> Result<ControlFlow<()>> {
-        let data = self.provider.get_code()?;
+    pub fn start_new_round(&mut self) -> Result<ControlFlow<()>> {
         let width = Terminal::width()?;
+        let round = self.rounds.recv().map_err(|_| "round loader stopped")??;
 
-        let highlighter = self.terminal.get_highlighter(&data.language);
-        let code = match self.terminal.parse_code(&data.code, highlighter, &width) {
-            Some(code) => code,
-            // If there is no valid code, skip this round via recursion.
-            None => return self.start_new_round(preloader),
+        // Re-highlight the code if the terminal was resized since it loaded.
+        let round = if round.width == width {
+            round
+        } else {
+            match Round::new(&self.terminal, round.language, round.code, width) {
+                Some(round) => round,
+                // If there is no valid code, skip this round via recursion.
+                None => return self.start_new_round(),
+            }
         };
 
-        let options = Self::get_options(&data.language, self.points, ARGS.random);
+        let Round {
+            language,
+            lines: code,
+            ..
+        } = &round;
 
-        if let Some(preloader) = preloader {
-            let _ = preloader.recv();
-        }
+        let options = Self::get_options(language, self.points, ARGS.random);
 
         self.terminal
-            .print_round_info(&options, &code, &width, self.points)?;
+            .print_round_info(&options, code, &width, self.points)?;
 
         let available_points = Mutex::new(100.0);
         let (sender, receiver) = mpsc::channel();
@@ -198,7 +261,7 @@ impl Game {
         thread::scope(|s| {
             let display = s.spawn(|| {
                 self.terminal
-                    .start_showing_code(&code, &available_points, receiver)
+                    .start_showing_code(code, &available_points, receiver)
             });
 
             let input = s.spawn(|| {
@@ -215,14 +278,13 @@ impl Game {
                     let result = self.terminal.process_input(
                         input.to_digit(10).ok_or("invalid input")?,
                         &options,
-                        &data.language,
+                        language,
                         &available_points,
                         &mut self.points,
                     );
 
                     // Let the user visually process the result. If they got it
-                    // correct, the timer is set after a thread is spawned to
-                    // preload the next round's gist.
+                    // correct, [`Game::start_next_round`] waits instead.
                     if let Ok(ControlFlow::Break(())) = result {
                         thread::sleep(Duration::from_millis(1500));
                     }
@@ -237,22 +299,12 @@ impl Game {
     }
 
     /// Wait 1.5 seconds for the user to visually process they got the right
-    /// answer while the next round is preloading, then start the next round.
+    /// answer, then start the next round. Upcoming rounds are fetched in the
+    /// background, so the next one is usually ready by then.
     pub fn start_next_round(&mut self) -> Result<ControlFlow<()>> {
-        let (sender, receiver) = mpsc::channel();
+        thread::sleep(Duration::from_millis(1500));
+        execute!(stdout().lock(), Clear(ClearType::All), MoveTo(0, 0))?;
 
-        thread::scope(|s| {
-            let handle = s.spawn(|| self.start_new_round(Some(receiver)));
-
-            thread::sleep(Duration::from_millis(1500));
-
-            // Clear the screen and move to the top right corner. This is not
-            // a method of [`Terminal`] because it would take a lot of work to
-            // let the borrow checker let me use `self` again.
-            let _clear = execute!(stdout().lock(), Clear(ClearType::All), MoveTo(0, 0));
-            let _ = sender.send(());
-
-            handle.join().unwrap()
-        })
+        self.start_new_round()
     }
 }
