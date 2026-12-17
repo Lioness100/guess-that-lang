@@ -60,6 +60,12 @@ cargo install guess-that-lang
 
 ## Usage
 
+Wrong answers start out random. As your score rises, the game increasingly
+favors languages the [offline classifier](ml/README.md) confused with the
+answer. Each wrong answer has a 50% chance of using those weights at 500
+points and a 100% chance at 1,000 points or more. The game always shows four
+distinct choices. No model runs during play.
+
 It's strongly recommended to provide a [Github personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/creating-a-personal-access-token). This will
 allow the game to make more Github requests before getting ratelimited. [Click
 here to make
@@ -72,6 +78,9 @@ scopes are required).
 ```sh
 # Tokens will be stored in a config file so you only need to input them once.
 guess-that-lang --token "XXX" # or -t
+
+# Keep wrong answers uniformly random at every score.
+guess-that-lang --random
 
 # Get code from gists rather than repos.
 # Repos generally provide better code quality, but gists require less API calls.
